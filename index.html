@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>XMAN@HelloWorld</title>
+    <style>
+        /* ===== 基础重置 ===== */
+        *,
+        *::before,
+        *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background: #050505;
+            overflow: hidden;
+            font-family: 'JetBrains Mono', 'Fira Code', 'Menlo', 'Courier New', monospace;
+        }
+
+        /* ===== 代码雨 Canvas ===== */
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 0;
+            opacity: 0.38;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+        }
+
+        /* ===== CRT 覆盖层 ===== */
+        .crt-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            pointer-events: none;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.20) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.04));
+            background-size: 100% 2.5px, 4px 100%;
+            box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.85);
+        }
+
+        @keyframes flicker {
+            0%,
+            100% {
+                opacity: 0.98;
+            }
+            5% {
+                opacity: 0.92;
+            }
+            10% {
+                opacity: 0.88;
+            }
+            15% {
+                opacity: 0.94;
+            }
+            20% {
+                opacity: 0.99;
+            }
+            50% {
+                opacity: 0.93;
+            }
+            80% {
+                opacity: 0.89;
+            }
+        }
+        .screen-flicker {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(10, 8, 8, 0.08);
+            z-index: 6;
+            pointer-events: none;
+            animation: flicker 0.18s infinite;
+        }
+
+        /* ===== 终端窗口 — 固定高度！ ===== */
+        .terminal-wrapper {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            pointer-events: none;
+        }
+
+        .terminal-window {
+            pointer-events: auto;
+            width: 720px;
+            max-width: 94%;
+            height: 480px;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            background: rgba(10, 10, 10, 0.88);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            border-radius: 14px;
+            border: 1px solid rgba(0, 255, 65, 0.30);
+            box-shadow:
+                0 0 40px rgba(0, 255, 65, 0.08),
+                0 0 80px rgba(0, 255, 65, 0.04),
+                inset 0 0 60px rgba(0, 255, 65, 0.03);
+            transition: box-shadow 0.6s ease;
+            overflow: hidden;
+        }
+
+        .terminal-window:hover {
+            box-shadow:
+                0 0 50px rgba(0, 255, 65, 0.12),
+                0 0 100px rgba(0, 255, 65, 0.06),
+                inset 0 0 60px rgba(0, 255, 65, 0.04);
+        }
+
+        /* ===== 标题栏 ===== */
+        .terminal-header {
+            flex-shrink: 0;
+            background: rgba(18, 18, 18, 0.60);
+            padding: 12px 18px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 255, 65, 0.10);
+            user-select: none;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .control-dot {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            transition: transform 0.2s ease;
+        }
+        .control-dot:hover {
+            transform: scale(1.18);
+        }
+
+        .dot-red {
+            background: #ff5f56;
+        }
+        .dot-yellow {
+            background: #ffbd2e;
+        }
+        .dot-green {
+            background: #27c93f;
+        }
+
+        .terminal-title {
+            flex: 1;
+            text-align: center;
+            color: rgba(180, 180, 180, 0.70);
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            padding: 0 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .terminal-title .highlight {
+            color: #00ff41;
+            font-weight: 600;
+        }
+
+        /* ===== 内容区 — 固定高度，内部滚动 ===== */
+        .terminal-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 22px 24px 24px;
+            color: #d4d4d4;
+            font-size: 15px;
+            line-height: 1.7;
+            font-family: 'JetBrains Mono', 'Fira Code', 'Menlo', 'Courier New', monospace;
+            scroll-behavior: smooth;
+        }
+
+        .terminal-body::-webkit-scrollbar {
+            width: 4px;
+        }
+        .terminal-body::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .terminal-body::-webkit-scrollbar-thumb {
+            background: rgba(0, 255, 65, 0.25);
+            border-radius: 4px;
+        }
+        .terminal-body::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 255, 65, 0.40);
+        }
+        .terminal-body {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(0, 255, 65, 0.25) transparent;
+        }
+
+        /* ===== 每一行 ===== */
+        .line {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            margin-bottom: 5px;
+            min-height: 1.7em;
+            opacity: 0;
+            animation: lineFadeIn 0.25s ease forwards;
+        }
+        .line:last-child {
+            margin-bottom: 0;
+        }
+
+        @keyframes lineFadeIn {
+            0% {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* 提示符 */
+        .prompt {
+            color: #00ff41;
+            font-weight: 500;
+            margin-right: 10px;
+            flex-shrink: 0;
+            text-shadow: 0 0 8px rgba(0, 255, 65, 0.25);
+        }
+
+        .cmd-text {
+            color: #f0f0f0;
+            font-weight: 400;
+        }
+
+        /* 输出文字 */
+        .output-text {
+            color: #c8d0d0;
+            word-break: break-word;
+        }
+
+        /* ===== 标签样式（恢复之前的悬停效果） ===== */
+        .tag {
+            display: inline-block;
+            background: rgba(0, 255, 65, 0.08);
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            border-radius: 4px;
+            padding: 0 10px;
+            margin: 2px 4px 2px 0;
+            font-size: 13px;
+            color: #00ff41;
+            text-shadow: 0 0 4px rgba(0, 255, 65, 0.10);
+            transition: all 0.3s ease;
+            cursor: default;
+        }
+        .tag:hover {
+            background: rgba(0, 255, 65, 0.15);
+            border-color: rgba(0, 255, 65, 0.35);
+            transform: scale(1.02);
+        }
+
+        /* 社交链接样式 */
+        .social-link {
+            color: #c8d0d0;
+            text-decoration: none;
+            border-bottom: 1px dashed rgba(0, 255, 65, 0.25);
+            padding-bottom: 1px;
+            transition: all 0.3s ease;
+            margin-right: 14px;
+            font-size: 14px;
+        }
+        .social-link:hover {
+            color: #00ff41;
+            border-bottom-color: #00ff41;
+            text-shadow: 0 0 12px rgba(0, 255, 65, 0.20);
+        }
+
+        /* ===== 项目列表样式 ===== */
+        .list-header {
+            color: #00ff41;
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(0, 255, 65, 0.12);
+            text-shadow: 0 0 10px rgba(0, 255, 65, 0.08);
+        }
+
+        .project-item {
+            display: block;
+            padding: 8px 0 10px 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            transition: background 0.15s ease;
+            border-radius: 4px;
+            margin-bottom: 2px;
+        }
+        .project-item:hover {
+            background: rgba(0, 255, 65, 0.03);
+        }
+
+        .project-item .project-name {
+            color: #00ff41;
+            font-size: 17px;
+            font-weight: 600;
+            text-shadow: 0 0 12px rgba(0, 255, 65, 0.08);
+            display: inline-block;
+            margin-right: 12px;
+        }
+
+        .project-item .project-url {
+            color: #6a6a6a;
+            font-size: 13px;
+            text-decoration: none;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+            transition: all 0.3s ease;
+            display: inline-block;
+        }
+        .project-item .project-url:hover {
+            color: #00ff41;
+            border-bottom-color: rgba(0, 255, 65, 0.25);
+        }
+
+        .project-item .project-desc {
+            color: #888;
+            font-size: 14px;
+            display: block;
+            margin-top: 2px;
+            padding-left: 2px;
+        }
+
+        .project-item .project-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 8px;
+            margin-top: 4px;
+            padding-left: 2px;
+        }
+        .project-item .project-tags .ptag {
+            display: inline-block;
+            background: rgba(0, 255, 65, 0.05);
+            border: 1px solid rgba(0, 255, 65, 0.08);
+            border-radius: 3px;
+            padding: 0 8px;
+            font-size: 11px;
+            color: #6a6a6a;
+            transition: all 0.3s ease;
+        }
+        .project-item .project-tags .ptag:hover {
+            color: #00ff41;
+            border-color: rgba(0, 255, 65, 0.20);
+        }
+
+        /* ===== 帮助信息 ===== */
+        .help-grid {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 2px 20px;
+            padding: 4px 0;
+        }
+        .help-grid .cmd {
+            color: #00ff41;
+            font-weight: 500;
+        }
+        .help-grid .desc {
+            color: #888;
+        }
+
+        /* ===== 光标 ===== */
+        .cursor-blink {
+            display: inline-block;
+            width: 10px;
+            height: 1.2em;
+            background-color: #00ff41;
+            vertical-align: text-bottom;
+            animation: blink 1s step-end infinite;
+            box-shadow: 0 0 12px rgba(0, 255, 65, 0.50);
+            margin-left: 2px;
+            flex-shrink: 0;
+        }
+
+        @keyframes blink {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0;
+            }
+        }
+
+        /* ===== 输入行 (与普通行样式一致，仅用于输入) ===== */
+        .input-line {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            margin-bottom: 5px;
+            min-height: 1.7em;
+        }
+        .input-line .prompt {
+            margin-right: 10px;
+        }
+        .input-text {
+            color: #f0f0f0;
+            white-space: pre;
+            outline: none;
+            caret-color: transparent;
+        }
+        .input-line .cursor-blink {
+            margin-left: 0;
+        }
+
+        /* ===== 空行占位 ===== */
+        .line-break {
+            height: 0.4em;
+        }
+
+        /* ===== 响应式 ===== */
+        @media (max-width: 640px) {
+            .terminal-window {
+                height: 400px;
+                max-height: 75vh;
+            }
+            .terminal-body {
+                padding: 16px 16px 18px;
+                font-size: 13px;
+                line-height: 1.6;
+            }
+            .terminal-header {
+                padding: 10px 14px;
+            }
+            .control-dot {
+                width: 11px;
+                height: 11px;
+            }
+            .terminal-title {
+                font-size: 11px;
+            }
+            .terminal-window {
+                border-radius: 10px;
+            }
+            .prompt {
+                font-size: 13px;
+            }
+            .tag {
+                font-size: 11px;
+                padding: 0 7px;
+            }
+            .project-item .project-name {
+                font-size: 15px;
+            }
+            .project-item .project-url {
+                font-size: 11px;
+            }
+            .project-item .project-desc {
+                font-size: 12px;
+            }
+            .list-header {
+                font-size: 14px;
+            }
+            .help-grid {
+                gap: 0 12px;
+                font-size: 12px;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .terminal-window {
+                height: 340px;
+                max-height: 70vh;
+            }
+            .terminal-body {
+                padding: 12px 12px 14px;
+                font-size: 12px;
+            }
+            .project-item .project-name {
+                font-size: 14px;
+            }
+            .project-item .project-url {
+                font-size: 10px;
+            }
+            .project-item .project-desc {
+                font-size: 11px;
+            }
+            .list-header {
+                font-size: 13px;
+            }
+            .help-grid {
+                font-size: 11px;
+                gap: 0 8px;
+            }
+            .tag {
+                font-size: 10px;
+                padding: 0 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===== 1. 代码雨背景 ===== -->
+    <canvas id="matrix-canvas"></canvas>
+
+    <!-- ===== 2. CRT 特效层 ===== -->
+    <div class="crt-overlay"></div>
+    <div class="screen-flicker"></div>
+
+    <!-- ===== 3. 终端窗口 ===== -->
+    <div class="terminal-wrapper">
+        <div class="terminal-window">
+
+            <!-- 标题栏 -->
+            <div class="terminal-header">
+                <div class="window-controls">
+                    <div class="control-dot dot-red"></div>
+                    <div class="control-dot dot-yellow"></div>
+                    <div class="control-dot dot-green"></div>
+                </div>
+                <div class="terminal-title" id="terminalTitle">
+                    XMAN@HelloWorld — <span class="highlight">zsh</span>
+                    <!-- <span class="highlight">✦</span> XMAN@HelloWorld — <span class="highlight">zsh</span> -->
+                </div>
+            </div>
+
+            <!-- 内容区 -->
+            <div class="terminal-body" id="terminalBody">
+                <!-- 由 JavaScript 动态渲染 -->
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  第一部分：黑客帝国代码雨 — 初始即完整！
+        // ============================================================
+        (function matrixRain() {
+            const canvas = document.getElementById('matrix-canvas');
+            const ctx = canvas.getContext('2d');
+
+            let width = canvas.width = window.innerWidth;
+            let height = canvas.height = window.innerHeight;
+
+            const chars = 'アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズブヅプエェケセテネヘメレゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            const charArray = chars.split('');
+            const fontSize = 16;
+            const columns = Math.ceil(width / fontSize);
+
+            const drops = [];
+            for (let i = 0; i < columns; i++) {
+                drops[i] = Math.floor(Math.random() * 28) + 1;
+            }
+
+            function draw() {
+                ctx.fillStyle = 'rgba(5, 5, 5, 0.06)';
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.fillStyle = '#00ff41';
+                ctx.font = fontSize + 'px monospace';
+                ctx.textAlign = 'center';
+
+                for (let i = 0; i < drops.length; i++) {
+                    const text = charArray[Math.floor(Math.random() * charArray.length)];
+                    const x = i * fontSize + fontSize / 2;
+                    const y = drops[i] * fontSize;
+                    const brightness = Math.min(1, (drops[i] / 30) * 0.6 + 0.4);
+                    ctx.globalAlpha = brightness * 0.7;
+                    ctx.fillText(text, x, y);
+                    ctx.globalAlpha = 1;
+
+                    if (drops[i] * fontSize > height && Math.random() > 0.975) {
+                        drops[i] = 0;
+                    }
+                    drops[i]++;
+                }
+            }
+
+            draw();
+            setInterval(draw, 30);
+
+            window.addEventListener('resize', () => {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+                const newCols = Math.ceil(width / fontSize);
+                if (newCols > drops.length) {
+                    for (let i = drops.length; i < newCols; i++) {
+                        drops[i] = Math.floor(Math.random() * 28) + 1;
+                    }
+                } else if (newCols < drops.length) {
+                    drops.length = newCols;
+                }
+            });
+        })();
+
+
+        // ============================================================
+        //  第二部分：终端多视图引擎
+        // ============================================================
+        (function terminalEngine() {
+            const bodyEl = document.getElementById('terminalBody');
+
+            // ---------- 数据 ----------
+            // 首页内容（打字机效果用）
+            const homeLines = [
+                { type: 'command', prompt: '❯', text: 'whoami' },
+                { type: 'output', text: "I'm XMAN, a programmer from China. I got my first taste of programming at school when I was 17, using BASIC, Assembly Language and FoxPro." },
+                { type: 'command', prompt: '❯', text: 'cat /var/mail/xman' },
+                { type: 'output', text: 'echo "dDNycnloZUB5ZWFoLm5ldAo=" | base64 -d' },
+                { type: 'command', prompt: '❯', text: 'cat ~/social' },
+                { type: 'output', html: true, text: `
+              <a href="#" class="social-link" target="_blank">🐙 GitHub</a>
+              <a href="#" class="social-link" target="_blank">🐦 Twitter</a>
+            ` },
+                { type: 'command', prompt: '❯', text: 'ls -la ~/skills' },
+                { type: 'output', html: true, text: `
+              <span class="tag">#C</span>
+              <span class="tag">#R</span>
+              <span class="tag">#Java</span>
+              <span class="tag">#Ruby</span>
+              <span class="tag">#Python</span>
+              <span class="tag">#Go</span>
+              <span class="tag">#Rust</span>
+              <span class="tag">#Flutter</span>
+              <span class="tag">#React</span>
+              <span class="tag">#Vue</span>
+              <span class="tag">#Node.js</span>
+            ` },
+                { type: 'output', text: '💡 Try: blog, projects, help (press ENTER)' },
+            ];
+
+            // 项目数据
+            const projectsData = [{
+                name: '臻看',
+                url: 'zhenkan.com',
+                desc: '碑帖单字查询 / 书法字典 — 收录历代碑帖单字，支持快速检索与对照',
+            }, {
+                name: '蓝星记',
+                url: 'lanxingji.com',
+                desc: '那些远行的人，从未离开',
+            }, {
+                name: 'LeetClan',
+                url: 'leetclan.com',
+                desc: '全球独立开发者（IndieHacker）的精神部落',
+                tags: ['IndieHacker', '独立开发者']
+            }];
+
+            // ---------- 状态 ----------
+            let isFirstLoad = true;
+            let inputLineDiv = null;
+            let inputTextSpan = null;
+            let inputCursor = null;
+            let currentInput = '';
+            let isInputMode = false;
+            let typingTimer = null;
+
+            // ---------- 工具 ----------
+            function scrollToBottom() {
+                requestAnimationFrame(() => {
+                    bodyEl.scrollTop = bodyEl.scrollHeight;
+                });
+            }
+
+            // ---------- 渲染：首页（打字机动画） ----------
+            function renderHomeWithTyping() {
+                bodyEl.innerHTML = '';
+                let lineIdx = 0;
+                let charIdx = 0;
+                let currentTarget = null;
+
+                function typeNextLine() {
+                    if (lineIdx >= homeLines.length) {
+                        isFirstLoad = false;
+                        startInputMode();
+                        return;
+                    }
+
+                    const line = homeLines[lineIdx];
+                    const div = document.createElement('div');
+                    div.className = 'line';
+
+                    if (line.type === 'command') {
+                        const p = document.createElement('span');
+                        p.className = 'prompt';
+                        p.textContent = line.prompt || '❯';
+                        div.appendChild(p);
+                        const c = document.createElement('span');
+                        c.className = 'cmd-text';
+                        c.textContent = '';
+                        div.appendChild(c);
+                        currentTarget = c;
+                    } else {
+                        const o = document.createElement('span');
+                        o.className = 'output-text';
+                        if (line.html) {
+                            o.innerHTML = '';
+                        } else {
+                            o.textContent = '';
+                        }
+                        div.appendChild(o);
+                        currentTarget = o;
+                    }
+
+                    bodyEl.appendChild(div);
+                    charIdx = 0;
+                    scrollToBottom();
+                    typeChars(line);
+                }
+
+                function typeChars(line) {
+                    const fullText = line.text || '';
+                    if (charIdx < fullText.length) {
+                        const ch = fullText.charAt(charIdx);
+                        if (line.html) {
+                            currentTarget.innerHTML = fullText;
+                            charIdx = fullText.length;
+                            setTimeout(() => {
+                                lineIdx++;
+                                setTimeout(typeNextLine, 120);
+                            }, 50);
+                        } else {
+                            currentTarget.textContent += ch;
+                            charIdx++;
+                            const delay = (ch === '\n') ? 200 : 28;
+                            typingTimer = setTimeout(() => typeChars(line), delay);
+                        }
+                    } else {
+                        lineIdx++;
+                        const delay = (lineIdx < homeLines.length) ? 200 : 400;
+                        typingTimer = setTimeout(typeNextLine, delay);
+                    }
+                }
+
+                typeNextLine();
+            }
+
+            // ---------- 渲染：首页（直接渲染，无动画） ----------
+            function renderHomeDirect() {
+                bodyEl.innerHTML = '';
+                homeLines.forEach((line) => {
+                    const div = document.createElement('div');
+                    div.className = 'line';
+                    if (line.type === 'command') {
+                        const p = document.createElement('span');
+                        p.className = 'prompt';
+                        p.textContent = line.prompt || '❯';
+                        div.appendChild(p);
+                        const c = document.createElement('span');
+                        c.className = 'cmd-text';
+                        c.textContent = line.text;
+                        div.appendChild(c);
+                    } else {
+                        const o = document.createElement('span');
+                        o.className = 'output-text';
+                        if (line.html) {
+                            o.innerHTML = line.text;
+                        } else {
+                            o.textContent = line.text;
+                        }
+                        div.appendChild(o);
+                    }
+                    bodyEl.appendChild(div);
+                });
+                scrollToBottom();
+                startInputMode();
+            }
+
+            // ---------- 渲染：项目列表 ----------
+            function renderProjects() {
+                bodyEl.innerHTML = '';
+
+                const header = document.createElement('div');
+                header.className = 'list-header';
+                header.textContent = '📦 ~/projects';
+                bodyEl.appendChild(header);
+
+                projectsData.forEach(proj => {
+                    const div = document.createElement('div');
+                    div.className = 'project-item';
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'project-name';
+                    nameSpan.textContent = '⚡ ' + proj.name;
+                    div.appendChild(nameSpan);
+
+                    if (proj.url) {
+                        const urlSpan = document.createElement('a');
+                        urlSpan.className = 'project-url';
+                        urlSpan.textContent = '🔗 ' + proj.url;
+                        urlSpan.href = 'https://' + proj.url;
+                        urlSpan.target = '_blank';
+                        div.appendChild(urlSpan);
+                    }
+
+                    if (proj.desc) {
+                        const descSpan = document.createElement('span');
+                        descSpan.className = 'project-desc';
+                        descSpan.textContent = proj.desc;
+                        div.appendChild(descSpan);
+                    }
+
+                    if (proj.tags && proj.tags.length > 0) {
+                        const tagsDiv = document.createElement('div');
+                        tagsDiv.className = 'project-tags';
+                        proj.tags.forEach(tag => {
+                            const tagSpan = document.createElement('span');
+                            tagSpan.className = 'ptag';
+                            tagSpan.textContent = '#' + tag;
+                            tagsDiv.appendChild(tagSpan);
+                        });
+                        div.appendChild(tagsDiv);
+                    }
+
+                    bodyEl.appendChild(div);
+                });
+
+                scrollToBottom();
+                startInputMode();
+            }
+
+            // ---------- 渲染：帮助 ----------
+            function renderHelp() {
+                bodyEl.innerHTML = '';
+
+                const header = document.createElement('div');
+                header.className = 'list-header';
+                header.textContent = '📖 可用命令';
+                bodyEl.appendChild(header);
+
+                const grid = document.createElement('div');
+                grid.className = 'help-grid';
+
+                const commands = [
+                    { cmd: 'blog', desc: '显示博客' },
+                    { cmd: 'projects', desc: '显示项目列表' },
+                    { cmd: 'back 或 home', desc: '返回首页' },
+                    { cmd: 'help', desc: '显示此帮助信息' },
+                    { cmd: 'clear', desc: '清屏' },
+                ];
+
+                commands.forEach(item => {
+                    const c = document.createElement('span');
+                    c.className = 'cmd';
+                    c.textContent = item.cmd;
+                    grid.appendChild(c);
+                    const d = document.createElement('span');
+                    d.className = 'desc';
+                    d.textContent = item.desc;
+                    grid.appendChild(d);
+                });
+
+                bodyEl.appendChild(grid);
+                scrollToBottom();
+                startInputMode();
+            }
+
+            // ---------- 渲染：Blog（提示无文章） ----------
+            function renderBlog() {
+                bodyEl.innerHTML = '';
+
+                const msgLine = document.createElement('div');
+                msgLine.className = 'line';
+                const msgSpan = document.createElement('span');
+                msgSpan.className = 'output-text';
+                msgSpan.textContent = 'No articles available yet.';
+                msgSpan.style.color = '#888';
+                msgLine.appendChild(msgSpan);
+                bodyEl.appendChild(msgLine);
+
+                scrollToBottom();
+                startInputMode();
+            }
+
+            // ---------- 清屏 ----------
+            function renderClear() {
+                bodyEl.innerHTML = '';
+                const br = document.createElement('div');
+                br.className = 'line-break';
+                bodyEl.appendChild(br);
+                scrollToBottom();
+                startInputMode();
+            }
+
+            // ---------- 输入模式 ----------
+            function startInputMode() {
+                if (inputLineDiv) {
+                    inputLineDiv.remove();
+                    inputLineDiv = null;
+                    inputTextSpan = null;
+                    inputCursor = null;
+                }
+
+                isInputMode = true;
+
+                inputLineDiv = document.createElement('div');
+                inputLineDiv.className = 'input-line';
+
+                const promptSpan = document.createElement('span');
+                promptSpan.className = 'prompt';
+                promptSpan.textContent = '❯';
+                inputLineDiv.appendChild(promptSpan);
+
+                inputTextSpan = document.createElement('span');
+                inputTextSpan.className = 'input-text';
+                inputTextSpan.textContent = '';
+                inputLineDiv.appendChild(inputTextSpan);
+
+                inputCursor = document.createElement('span');
+                inputCursor.className = 'cursor-blink';
+                inputLineDiv.appendChild(inputCursor);
+
+                bodyEl.appendChild(inputLineDiv);
+                scrollToBottom();
+
+                document.removeEventListener('keydown', handleKeyDown);
+                document.addEventListener('keydown', handleKeyDown);
+            }
+
+            // ---------- 键盘处理 ----------
+            function handleKeyDown(e) {
+                if (!isInputMode) return;
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+                const key = e.key;
+
+                if (key === 'Enter') {
+                    e.preventDefault();
+                    const cmd = currentInput.trim();
+                    currentInput = '';
+                    if (inputTextSpan) inputTextSpan.textContent = '';
+                    executeCommand(cmd);
+                    return;
+                }
+
+                if (key === 'Backspace') {
+                    e.preventDefault();
+                    if (currentInput.length > 0) {
+                        currentInput = currentInput.slice(0, -1);
+                        if (inputTextSpan) inputTextSpan.textContent = currentInput;
+                    }
+                    return;
+                }
+
+                if (key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    e.preventDefault();
+                    currentInput += key;
+                    if (inputTextSpan) inputTextSpan.textContent = currentInput;
+                    scrollToBottom();
+                }
+            }
+
+            // ---------- 命令执行 ----------
+            function executeCommand(cmd) {
+                const lower = cmd.toLowerCase();
+
+                // clear
+                if (lower === 'clear') {
+                    renderClear();
+                    return;
+                }
+
+                // help
+                if (lower === 'help') {
+                    renderHelp();
+                    return;
+                }
+                
+                if (lower === 'back' || lower === 'home') {
+                    // 检查是否在首页（判断当前body内容是否包含homeLines的标记）
+                    const bodyText = bodyEl.textContent || '';
+                    const isOnHome = bodyText.includes('whoami') || bodyText.includes('💡 Try:');
+                    if (isOnHome) {
+                        const msg = document.createElement('div');
+                        msg.className = 'line';
+                        const span = document.createElement('span');
+                        span.className = 'output-text';
+                        span.textContent = '💡 Already on home.';
+                        span.style.color = '#6a6a6a';
+                        msg.appendChild(span);
+                        bodyEl.insertBefore(msg, inputLineDiv);
+                        scrollToBottom();
+                        return;
+                    } else {
+                        renderHomeDirect();
+                        return;
+                    }
+                }
+
+                // blog
+                if (lower === 'blog') {
+                    renderBlog();
+                    return;
+                }
+
+                // projects / project
+                if (lower === 'projects' || lower === 'project') {
+                    renderProjects();
+                    return;
+                }
+
+                // 未知命令
+                const errLine = document.createElement('div');
+                errLine.className = 'line';
+                const errSpan = document.createElement('span');
+                errSpan.className = 'output-text';
+                errSpan.textContent = `command not found: ${cmd}`;
+                errSpan.style.color = '#ff6b6b';
+                errLine.appendChild(errSpan);
+                bodyEl.insertBefore(errLine, inputLineDiv);
+                scrollToBottom();
+            }
+
+            // ---------- 启动 ----------
+            function init() {
+                if (isFirstLoad) {
+                    renderHomeWithTyping();
+                } else {
+                    renderHomeDirect();
+                }
+            }
+
+            // 重播（双击重置）
+            let replayTimer = null;
+            const win = document.querySelector('.terminal-window');
+            win.addEventListener('dblclick', function() {
+                if (replayTimer) return;
+                if (typingTimer) {
+                    clearTimeout(typingTimer);
+                    typingTimer = null;
+                }
+                document.removeEventListener('keydown', handleKeyDown);
+                bodyEl.innerHTML = '';
+                isFirstLoad = true;
+                isInputMode = false;
+                currentInput = '';
+                inputLineDiv = null;
+                inputTextSpan = null;
+                inputCursor = null;
+                setTimeout(init, 300);
+                replayTimer = setTimeout(() => { replayTimer = null; }, 1200);
+            });
+
+            init();
+
+            // ★ 更新控制台提示
+            console.log('✨ XMAN 终端已加载 | 命令: projects, blog, help, back, home, clear');
+        })();
+    </script>
+
+</body>
+</html>
