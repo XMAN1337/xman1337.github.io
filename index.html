@@ -682,7 +682,7 @@
               <span class="tag">#Vue</span>
               <span class="tag">#Node.js</span>
             ` },
-                { type: 'output', text: '💡 Try: blog, projects, help (press ENTER)' },
+                { type: 'output', text: '💡 Try: help, blog, projects (press ENTER)' },
             ];
 
             const projectsData = [{
@@ -873,11 +873,11 @@
                 const grid = document.createElement('div');
                 grid.className = 'help-grid';
                 const commands = [
+                    { cmd: 'help', desc: '显示此帮助信息' },
+                    { cmd: 'clear', desc: '清屏' },
                     { cmd: 'blog', desc: '显示博客' },
                     { cmd: 'projects', desc: '显示项目列表' },
                     { cmd: 'back 或 home', desc: '返回首页' },
-                    { cmd: 'help', desc: '显示此帮助信息' },
-                    { cmd: 'clear', desc: '清屏' },
                 ];
                 commands.forEach(item => {
                     const c = document.createElement('span');
