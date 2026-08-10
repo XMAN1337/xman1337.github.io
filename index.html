@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>XMAN@HelloWorld</title>
+    <meta name="description" content="XMAN - a full‑stack software engineer from China.">
+    <meta name="keywords" content="全栈工程师,独立开发者,Hacker,黑客,开源项目,前端开发,后端开发,编程技术博客">
+    <meta name="author" content="XMAN">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://xman.me">
     <style>
         /* ===== 基础重置 ===== */
         *,
@@ -171,7 +176,7 @@
             color: rgba(180, 180, 180, 0.70);
             font-size: 13px;
             font-weight: 500;
-            letter-spacing: 0.5px;
+            letter-spacing: 1px;
             padding: 0 10px;
             white-space: nowrap;
             overflow: hidden;
@@ -471,6 +476,16 @@
             height: 0.4em;
         }
 
+        /* ========== 新增SEO隐藏静态文本容器（完全透明不显示，爬虫读取） ========== */
+        .seo-static-content {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+        }
+
         /* ===== 响应式 ===== */
         @media (max-width: 640px) {
             .terminal-window {
@@ -562,18 +577,31 @@
 </head>
 <body>
 
+    <!-- ========== 新增：隐藏静态SEO文本（爬虫抓取，用户完全看不见） ========== -->
+    <div class="seo-static-content">
+        <h1>XMAN 个人主页</h1>
+        <h2>个人介绍</h2>
+        <p>我是XMAN，一名来自中国的全栈软件工程师，17岁开始接触编程，长期深耕软件开发行业。</p>
+        <h2>技术技能栈</h2>
+        <p>C Java Ruby Python Go Rust Dart Flutter JavaScript Vue.js Nuxt.js Node.js Codex Claude Code</p>
+        <h2>独立项目列表</h2>
+        <ul>
+            <li>臻看 zhenkan.com 国民级书法碑帖查询系统，百万高清字库在线检索，书法字典、碑帖检索、集字、字帖生成、字体转换</li>
+        </ul>
+    </div>
+
     <!-- ===== 1. 代码雨背景 ===== -->
-    <canvas id="matrix-canvas"></canvas>
+    <canvas id="matrix-canvas" aria-hidden="true"></canvas>
 
     <!-- ===== 2. CRT 特效层 ===== -->
-    <div class="crt-overlay"></div>
-    <div class="screen-flicker"></div>
+    <div class="crt-overlay" aria-hidden="true"></div>
+    <div class="screen-flicker" aria-hidden="true"></div>
 
     <!-- ===== 3. 终端窗口 ===== -->
     <div class="terminal-wrapper">
         <div class="terminal-window">
             <div class="terminal-header">
-                <div class="window-controls">
+                <div class="window-controls" aria-hidden="true">
                     <div class="control-dot dot-red"></div>
                     <div class="control-dot dot-yellow"></div>
                     <div class="control-dot dot-green"></div>
